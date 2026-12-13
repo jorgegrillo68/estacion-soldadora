@@ -63,20 +63,11 @@ boolean EstadoInt4 = false; // Estado Interuptor 4
 boolean EstadoInt5 = false; // Estado Interuptor 5
 boolean EstadoInt6 = false; // Estado Interuptor 6
 
-boolean BanderaIntA = false; // Bandera Interuptor A
-boolean EstadoIntA = false; // Estado Interuptor A
-boolean prevEstadoIntA =true; 
-boolean BanderaIntB = false; // Bandera Interuptor B
-boolean prevEstadoIntB = false; 
-boolean EstadoIntB = false; // Estado Interuptor B
+volatile boolean prevEstadoIntA = true;
+volatile int encoderSteps = 0;
 boolean BanderaIntP = false; // Bandera Interuptor P
 boolean EstadoIntP = false; // Estado Interuptor P
 boolean Pistola = false; // Estado Interuptor P
-
-//Encoder Rotativo
-const int timeThreshold = 2; 
-unsigned long currentTime;
-unsigned long loopTime;
 
 //Temperatura
 const int maxStepsTemp = 700;
@@ -172,8 +163,19 @@ ISR (PCINT2_vect) {
 
 //void deteccion_Encoder Ritativo
 ISR (PCINT1_vect) {
-  EstadoIntA = digitalRead(IntA);
-  EstadoIntB = digitalRead(IntB);
+  boolean currentEstadoIntA = digitalRead(IntA);
+  if (currentEstadoIntA == prevEstadoIntA) {
+    return;
+  }
+
+  prevEstadoIntA = currentEstadoIntA;
+  if (!currentEstadoIntA) {
+    if (digitalRead(IntB)) {
+      encoderSteps--;
+    } else {
+      encoderSteps++;
+    }
+  }
 }
 
 void setup() {
@@ -195,6 +197,7 @@ void setup() {
   //pinMode(IntB, INPUT_PULLUP);
   pinMode(IntP, INPUT);
   pinMode(IntP, INPUT_PULLUP);
+  prevEstadoIntA = digitalRead(IntA);
 
   pinMode(MOTOR, OUTPUT);
   digitalWrite(MOTOR, LOW);
@@ -235,10 +238,6 @@ void setup() {
   pidController.Input = celsius;
   pidController.Setpoint = 21;
   pidController.TurnOn();
-
-  //Encoder Rotativo
-  currentTime = millis();
-  loopTime = currentTime;
 
   //le doy nombre a las variables por separado para poder identificar las graficarlas en el plotter
   Serial.println("serie1 serie2");
@@ -336,16 +335,19 @@ void Boton_ADC(){
 void EncoderRotativo(){
   BanderaMas = false;
   BanderaMenos = false;
-  if ((!EstadoIntA) && (prevEstadoIntA)){ //and 
-    if (!EstadoIntB){ // B es HIGH, es CW
-      BanderaMas = true;
-      BanderaMenos = false;
-    }else{  // B es LOW, es CWW
-      BanderaMenos = true;
-      BanderaMas = false;
-    }
+
+  noInterrupts();
+  if (encoderSteps > 0) {
+    encoderSteps--;
+    interrupts();
+    BanderaMas = true;
+  } else if (encoderSteps < 0) {
+    encoderSteps++;
+    interrupts();
+    BanderaMenos = true;
+  } else {
+    interrupts();
   }
-  prevEstadoIntA = EstadoIntA;   // Guardar valores para siguiente
 }
 
 void InteruptorP(){
